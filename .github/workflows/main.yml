@@ -1,0 +1,61 @@
+name: Build & Release VortexClient v12 (PearlCatch + WindBoost Spear-Mace)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle 9.2.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+
+      - name: Auto-Unzip & Build Fabric Mod JAR
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            rm -rf extracted_mod
+            unzip -o "$ZIP_FILE" -d extracted_mod
+            SEARCH_DIR="extracted_mod"
+          else
+            SEARCH_DIR="."
+          fi
+
+          BUILD_FILE=$(find "$SEARCH_DIR" -maxdepth 3 -name "build.gradle" | head -n 1)
+          if [ -z "$BUILD_FILE" ]; then
+            echo "ERROR: build.gradle nahi mila!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$BUILD_FILE")
+          cd "$PROJECT_DIR"
+          gradle build --no-daemon
+
+          mkdir -p "$GITHUB_WORKSPACE/release_out"
+          JAR_FILE=$(find build/libs -maxdepth 1 -name "*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" | head -n 1)
+          cp "$JAR_FILE" "$GITHUB_WORKSPACE/release_out/VortexClient-v12-1.21.11.jar"
+          ls -lh "$GITHUB_WORKSPACE/release_out/"
+
+      - name: Publish Direct JAR to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v12.0.0-build-${{ github.run_number }}
+          name: VortexClient v12 — MC 1.21.11 (Build #${{ github.run_number }})
+          files: release_out/VortexClient-v12-1.21.11.jar
